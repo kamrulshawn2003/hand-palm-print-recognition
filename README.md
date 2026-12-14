@@ -154,9 +154,13 @@ venv\Scripts\python.exe docs\smoke_test.py
 - ROI selection is manual, so results depend on how the polygon is drawn.
 - Thresholds are tuned for 640×480 frames; other resolutions need recalibration.
 - The Chinese UI strings and readings are kept as submitted for the course.
-- **Deliberately unchanged quirk:** in the heart-line reading the second branch
-  tests `cx` (the centroid of the *last* contour) rather than the summed `cx0`.
-  It is left as-is so the numbers in the lab report still reproduce.
+- **Heart-line branch metric (corrected):** the three heart-line branches all test
+  the *average* contour-centroid x position — `< 225` → loyal, `225–275` →
+  reserved/introverted, `> 275` → passionate-but-self-centred. The original code
+  compared a **sum** of centroids for the first range (so the middle branch was
+  effectively unreachable once a palm yielded two or more contours) and the
+  centroid of only the *last* contour for the second. On the sample palm both
+  versions still land on the same branch.
 
 ## Data & attribution
 

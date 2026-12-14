@@ -433,6 +433,15 @@ def jianjie():
     text3.configure(state='disabled')
 
 
+def heart_line_branch(cx_avg):
+    """感情线质心分支：'A' 内向稳重 / 'B' 热情自我 / 'C' 忠诚独立。"""
+    if 225 < cx_avg < 275:
+        return 'A'
+    if cx_avg > 275:
+        return 'B'
+    return 'C'
+
+
 def ganqingxian():
     contours = pick_line_roi()
     if contours is None:
@@ -446,18 +455,20 @@ def ganqingxian():
     else:
         text3.delete('1.0', tk.END)
     total = 0
-    cx0 = 0
+    cx_sum = 0
     for i in range(len(contours)):
         area = cv2.contourArea(contours[i])
         cx, cy = calc(contours[i])
         total = total + area
-        cx0 = cx0 + cx
-    print("total area:", total, "sum cx:", cx0)
-    if (cx0 > 225 and cx0 < 275):
+        cx_sum = cx_sum + cx
+    cx_avg = cx_sum / len(contours)  # 三条分支统一用「质心横坐标平均值」判断
+    print("total area:", total, "avg cx:", round(cx_avg, 1))
+    branch = heart_line_branch(cx_avg)
+    if (branch == 'A'):
         text3.insert('insert', '这类人在一段关系中表现的会更显示一些，而且要求也较少。')
         text3.insert('insert', '这个人在与配偶的交往之中比较内向，他们能够关心他人，')
         text3.insert('insert', '而且有能力发展出一份持久的关系' + '\n')
-    elif (cx > 275):
+    elif (branch == 'B'):
         text3.insert('insert', '这类人群可能是充满激情、充满爱的，但却有些自私，')
         text3.insert('insert', '他们太多地考虑自己。他们不是感情外露的人，但是，对理解')
         text3.insert('insert', '他们的伴侣，他们私下里会是非常棒的爱人。' + '\n')

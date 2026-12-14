@@ -34,4 +34,17 @@ print("load_capture      :", callable(ns["load_capture"]))
 print("pick_line_roi     :", callable(ns["pick_line_roi"]))
 print("warn              :", callable(ns["warn"]))
 print("Palmprint dir     :", os.path.isdir("./Palmprint"))
+
+# Heart-line branch boundaries, as originally written:
+# A = 225 < cx < 275, B = cx > 275 (strict), C = everything else (incl. 225 / 275).
+table = {100: "C", 225: "C", 226: "A", 250: "A", 274: "A", 275: "C", 276: "B", 430: "B"}
+print("heart branches    :", end=" ")
+ok = True
+for value, expected in table.items():
+    got = ns["heart_line_branch"](value)
+    ok = ok and got == expected
+    print(f"{value}->{got}", end=" ")
+print("\nheart branches ok :", ok)
+if not ok:
+    sys.exit(1)
 print("ok")
