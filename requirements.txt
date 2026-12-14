@@ -1,0 +1,9 @@
+# Direct dependencies of the palm-reading program.
+# Tested with Python 3.13 on Windows 10/11 (CPU only).
+opencv-python==4.10.0.84
+numpy==2.5.4
+scikit-image==0.26.0
+scipy==1.18.1
+matplotlib==3.11.2
+ttkbootstrap==2.2.6
+Pillow==13.0.0
