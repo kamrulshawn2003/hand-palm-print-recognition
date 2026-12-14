@@ -73,10 +73,7 @@ Hand palm prints recognition/
 │   ├── webpalm2.png, webpalm4.jpg
 │   └── output/                 #   generated Gabor / ROI / per-line evidence
 ├── 原始掌纹素材/                # 297 palm BMP samples supplied with the course (128×128)
-├── 实验指导书/                  # course experiment guide
 ├── docs/images/                # screenshots used by this README
-├── 大数据思维与技术-实践报告-掌纹识别算命实验.docx   # lab report
-├── 掌纹识别算命系统.pptx        # presentation slides
 ├── requirements.txt
 └── LICENSE
 ```
@@ -144,11 +141,12 @@ Results land in `enhanced/output/` (`webpalm*_gabor.png`, `webpalm*_roi.png`,
 
 ## Data & attribution
 
-`原始掌纹素材/` and `实验指导书/` are teaching material distributed with the
-course 0500091 (Big Data Analysis). They are included here for educational use
-only; the palm samples are not part of this repository's MIT-licensed code and
-remain subject to their original terms. Remove those folders before republishing
-if your course does not permit redistribution.
+`原始掌纹素材/` is teaching material distributed with the course 0500091 (Big
+Data Analysis). It is included here for educational use only, is not part of this
+repository's MIT-licensed code, and remains subject to its original terms.
+
+Note: the current code does not read `原始掌纹素材/` — it works on live camera
+captures. The 297 samples are kept because they ship with the course.
 
 The web test palm in `enhanced/` was downloaded for the bonus task; it is not
 licensed under the MIT license either.

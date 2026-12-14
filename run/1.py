@@ -1,18 +1,14 @@
 ﻿import cv2
 import numpy as np
 import os
-import sys
 
 # 让程序在任意工作目录下启动都能找到 ./Palmprint 与 ./Pictures
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
-global t
 import tkinter as tk
 from tkinter import ttk
 from tkinter import scrolledtext
-from matplotlib.pyplot import imread
 from skimage import morphology
-import glob
 from ttkbootstrap import Style
 
 
@@ -60,13 +56,6 @@ def paizhao():
         elif k == 27:
             break
     cap.release()
-
-
-class Palm_Graph():
-    def __init__(self, shujuku, test):
-        self.shujuku = shujuku
-        self.test = test
-        # self.rows, self.cols = test[0].shape
 
 
 def Low_pass_Gausian_process(img, D0):
@@ -117,18 +106,6 @@ def gabor_wavelet(rows, cols, orientation, scale, n_orientation):
             t3 = np.exp(-0.5 * delt2)
             gw[int(m + rows / 2 - 1), int(n + cols / 2 - 1)] = (kn2 / delt2) * t1 * (t2 - t3)
     return gw
-
-
-def get_data(number):
-    number = str(number)
-    shujuku_data_path = './Palmprint/shujukuing'
-    test_data_path = './Palmprint/testing'
-    shujuku_files = sorted(glob.glob(os.path.join(shujuku_data_path, number.zfill(3) + '*.bmp')))
-    test_files = sorted(glob.glob(os.path.join(test_data_path, number.zfill(3) + '*.bmp')))
-    shujuku_data = [imread(graph) for graph in shujuku_files]
-    test_data = [imread(graph) for graph in test_files]
-    palm = Palm_Graph(shujuku_data, test_data)
-    return palm
 
 
 def preprocess(img, R0=40, ksize=5):
