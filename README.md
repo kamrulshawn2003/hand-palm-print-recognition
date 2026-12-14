@@ -73,7 +73,10 @@ Hand palm prints recognition/
 │   ├── webpalm2.png, webpalm4.jpg
 │   └── output/                 #   generated Gabor / ROI / per-line evidence
 ├── 原始掌纹素材/                # 297 palm BMP samples supplied with the course (128×128)
-├── docs/images/                # screenshots used by this README
+├── docs/
+│   ├── images/                 #   screenshots used by this README
+│   ├── make_docs_images.py     #   regenerates those screenshots
+│   └── smoke_test.py           #   headless check of the pipeline (no camera needed)
 ├── requirements.txt
 └── LICENSE
 ```
@@ -81,7 +84,7 @@ Hand palm prints recognition/
 ## Requirements
 
 - Windows 10/11 (uses `cv2.CAP_DSHOW` and a `.bat` launcher)
-- Python 3.10+
+- **Python 3.12+** — numpy 2.5 requires ≥3.12; tested on 3.13.7
 - A webcam — optional, only for the live-capture step
 
 ```bash
@@ -115,6 +118,9 @@ python 1.py
 Mouse controls inside the ROI window: left-click adds a point, right-click clears
 the current trace, double-click closes the polygon.
 
+Steps 2 and 3 pop up a dialog instead of raising a traceback when a prerequisite
+is missing (no camera, no capture, no polygon yet).
+
 ## Bonus task — web images
 
 `enhanced/run_web.py` replays the identical pipeline headlessly on palm photos
@@ -129,6 +135,16 @@ python run_web.py
 Results land in `enhanced/output/` (`webpalm*_gabor.png`, `webpalm*_roi.png`,
 `webpalm*_line_*.png`).
 
+## Verifying a change
+
+`docs/smoke_test.py` executes everything in `1.py` above the GUI block, runs the
+preprocessing and Gabor pipeline on a test image, and prints the result shape and
+value range. It needs no camera or display:
+
+```bat
+venv\Scripts\python.exe docs\smoke_test.py
+```
+
 ## Notes & limitations
 
 - **ASCII paths only.** OpenCV on Windows cannot read/write files under non-ASCII
@@ -138,6 +154,9 @@ Results land in `enhanced/output/` (`webpalm*_gabor.png`, `webpalm*_roi.png`,
 - ROI selection is manual, so results depend on how the polygon is drawn.
 - Thresholds are tuned for 640×480 frames; other resolutions need recalibration.
 - The Chinese UI strings and readings are kept as submitted for the course.
+- **Deliberately unchanged quirk:** in the heart-line reading the second branch
+  tests `cx` (the centroid of the *last* contour) rather than the summed `cx0`.
+  It is left as-is so the numbers in the lab report still reproduce.
 
 ## Data & attribution
 

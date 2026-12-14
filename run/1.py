@@ -1,15 +1,22 @@
-﻿import cv2
+import cv2
 import numpy as np
 import os
 
 # 让程序在任意工作目录下启动都能找到 ./Palmprint 与 ./Pictures
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
+os.makedirs("./Palmprint", exist_ok=True)  # 全新克隆后该目录只有 .gitkeep
 
 import tkinter as tk
 from tkinter import ttk
 from tkinter import scrolledtext
+from tkinter import messagebox
 from skimage import morphology
 from ttkbootstrap import Style
+
+
+def warn(message):
+    """用对话框提示用户，避免缺图或缺摄像头时直接抛 traceback。"""
+    messagebox.showwarning("提示", message)
 
 
 def select_camera_index():
@@ -39,29 +46,43 @@ def select_camera_index():
 
 def paizhao():
     cap = cv2.VideoCapture(select_camera_index(), cv2.CAP_DSHOW)  # 有外接摄像头则用外接，否则用内置摄像头
-    i = 1
+    if not cap.isOpened():
+        warn("没有检测到可用的摄像头。请连接摄像头后重试。")
+        return
 
-    while (1):
-        ret, frame = cap.read()
+    while True:
+        ok, frame = cap.read()
+        if not ok or frame is None:
+            warn("摄像头读取失败，可能被其他程序占用。")
+            break
 
         cv2.imshow("capture", frame)
         k = cv2.waitKey(1)
 
-        if cv2.getWindowProperty("capture", cv2.WND_PROP_AUTOSIZE) < 1:
+        try:
+            if cv2.getWindowProperty("capture", cv2.WND_PROP_VISIBLE) < 1:
+                break
+        except cv2.error:  # 窗口已被关闭
             break
+
         if k == ord(' '):
-            cv2.imwrite("./Palmprint/" + str(i) + ".bmp", frame)
-            i = i + 1
+            cv2.imwrite("./Palmprint/1.bmp", frame)
+            print("saved ./Palmprint/1.bmp")
             break
         elif k == 27:
             break
+
     cap.release()
+    try:
+        cv2.destroyWindow("capture")
+    except cv2.error:
+        pass
 
 
 def Low_pass_Gausian_process(img, D0):
     a = img.shape
     if len(a) == 3:
-        rows, cols, channels = img.shape
+        rows, cols = img.shape[:2]
     else:
         rows, cols = img.shape
     mask = np.zeros((rows, cols))
@@ -131,13 +152,20 @@ def process(img):
         Two_value.append(TW)
     con = []
     for i in Two_value:
-        conective = morphology.remove_small_objects(i > 0, min_size=40, connectivity=1)
+        # scikit-image ≥0.26 用 max_size 取代 min_size；39 与旧的 min_size=40 等价
+        conective = morphology.remove_small_objects(i > 0, max_size=39, connectivity=1)
         con.append(conective)
     line = (np.sum(con, axis=0) / len(con))
     return line
 
 
-#
+def load_capture():
+    """读取掌纹录入结果；缺图时给出提示而不是让 cvtColor 抛异常。"""
+    img = cv2.imread("./Palmprint/1.bmp")
+    if img is None:
+        warn("还没有掌纹图像。请先点击「掌纹录入」拍摄一张掌纹。")
+        return None
+    return img
 
 
 def chuli():
@@ -150,8 +178,9 @@ def chuli():
 
 
 def chuli1():
-    test_path = "./Palmprint/1.bmp"
-    img = cv2.imread(test_path)
+    img = load_capture()
+    if img is None:
+        return
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     equalize = cv2.equalizeHist(gray)
     cv2.imwrite("./Palmprint/gray.bmp", equalize)
@@ -161,19 +190,22 @@ def chuli1():
 
 
 def chuli2():
-    test_path = "./Palmprint/1.bmp"
-    img = cv2.imread(test_path)
+    img = load_capture()
+    if img is None:
+        return
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     equalize = cv2.equalizeHist(gray)
-    cv2.imwrite("./Palmprint/lowpass.bmp", preprocess(equalize))
-    cv2.imwrite("./Palmprint/Figure.png", preprocess(equalize))
+    res = preprocess(equalize)
+    cv2.imwrite("./Palmprint/lowpass.bmp", res)
+    cv2.imwrite("./Palmprint/Figure.png", res)
     img1 = cv2.imread("./Palmprint/lowpass.bmp")
     cv2.imshow('lowpass', img1)
 
 
 def chuli3():
-    test_path = "./Palmprint/1.bmp"
-    img = cv2.imread(test_path)
+    img = load_capture()
+    if img is None:
+        return
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     equalize = cv2.equalizeHist(gray)
     res1 = process(equalize)
@@ -185,93 +217,75 @@ def chuli3():
 
 def zhangwen():
     img111 = cv2.imread("./Pictures/introduce.png")
+    if img111 is None:
+        warn("找不到 ./Pictures/introduce.png，请确认图片资源完整。")
+        return
     cv2.imshow('palmprint introduce', img111)
 
 
 lsPointsChoose = []
 tpPointsChoose = []
 pointsCount = 0
-count = 0
-pointsMax = 6
+roi_ready = False  # 本轮是否成功圈选了 ROI（由 ROI_byMouse 置位）
 
 
 def on_mouse(event, x, y, flags, param):
-    global point1, point2, count, pointsMax
+    global point1
     global lsPointsChoose, tpPointsChoose  # 存入选择的点
     global pointsCount  # 对鼠标按下的点计数
-    global img2, ROI_bymouse_flag
-    img2 = img.copy()  # 此行代码保证每次都重新再原图画  避免画多了
+    img2 = img.copy()  # 每次都在原图上重画，避免轨迹累积
 
-
-    if event == cv2.EVENT_LBUTTONDOWN:  # 左键点击
-        pointsCount = pointsCount + 1
-
-        print('pointsCount:', pointsCount)
+    # -------------------------单击 添加轨迹点-----------------------------
+    if event == cv2.EVENT_LBUTTONDOWN:
+        pointsCount += 1
         point1 = (x, y)
-        print(x, y)
-        # 画出点击的点
         cv2.circle(img2, point1, 10, (0, 255, 0), 2)
-
-        # 将选取的点保存到list列表里
-        lsPointsChoose.append([x, y])  # 用于转化为darry 提取多边形ROI
+        lsPointsChoose.append([x, y])  # 用于转化为 ndarray 提取多边形 ROI
         tpPointsChoose.append((x, y))  # 用于画点
-        # ----------------------------------------------------------------------
-        # 将鼠标选的点用直线连起来
-        print(len(tpPointsChoose))
         for i in range(len(tpPointsChoose) - 1):
-            print('i', i)
             cv2.line(img2, tpPointsChoose[i], tpPointsChoose[i + 1], (0, 0, 255), 2)
-        # ----------------------------------------------------------------------
-        # ----------点击到pointMax时可以提取去绘图----------------
-
         cv2.imshow('src', img2)
 
     # -------------------------右键按下清除轨迹-----------------------------
-    if event == cv2.EVENT_RBUTTONDOWN:  # 右键点击
-        print("right-mouse")
+    if event == cv2.EVENT_RBUTTONDOWN:
         pointsCount = 0
         tpPointsChoose = []
         lsPointsChoose = []
-        print(len(tpPointsChoose))
-        for i in range(len(tpPointsChoose) - 1):
-            print('i', i)
-            cv2.line(img2, tpPointsChoose[i], tpPointsChoose[i + 1], (0, 0, 255), 2)
         cv2.imshow('src', img2)
 
     # -------------------------双击 结束选取-----------------------------
     if event == cv2.EVENT_LBUTTONDBLCLK:
-        # -----------绘制感兴趣区域-----------
         ROI_byMouse(img)
-        ROI_bymouse_flag = 1
         pointsCount = 0
         tpPointsChoose = []
         lsPointsChoose = []
-        print(len(tpPointsChoose))
-        for i in range(len(tpPointsChoose) - 1):
-            print('i', i)
-            cv2.line(img2, tpPointsChoose[i], tpPointsChoose[i + 1], (0, 0, 255), 2)
         cv2.imshow('src', img2)
 
 
 def ROI_byMouse(img):
-    global src, ROI, ROI_flag, mask2
-    mask = np.zeros(img.shape, np.uint8)
-    pts = np.array([lsPointsChoose], np.int32)  # pts是多边形的顶点列表（顶点集）
-    pts = pts.reshape((-1, 1, 2))
-    # 这里 reshape 的第一个参数为-1, 表明这一维的长度是根据后面的维度的计算出来的。
-    # OpenCV中需要先将多边形的顶点坐标变成顶点数×1×2维的矩阵，再来绘制
+    """把鼠标点成的多边形作为 ROI，保存 ROI.png 并置位 roi_ready。"""
+    global ROI, mask2, roi_ready
+    if len(lsPointsChoose) < 3:
+        warn("请至少点击 3 个点，再双击闭合选线区域。")
+        return
 
-    # --------------画多边形---------------------
-    mask = cv2.polylines(mask, [pts], True, (255, 255, 255))
-    ##-------------填充多边形---------------------
-    mask2 = cv2.fillPoly(mask, [pts], (255, 255, 255))
-    contours, hierarchy = cv2.findContours(cv2.cvtColor(mask2, cv2.COLOR_BGR2GRAY), cv2.RETR_TREE,
-                                           cv2.CHAIN_APPROX_NONE)
-    ROIarea = cv2.contourArea(contours[0])
-    print("ROIarea:", ROIarea)
+    mask = np.zeros(img.shape, np.uint8)
+    pts = np.array([lsPointsChoose], np.int32).reshape((-1, 1, 2))  # 顶点集 -> N×1×2 矩阵
+
+    mask = cv2.polylines(mask, [pts], True, (255, 255, 255))   # 画多边形
+    mask2 = cv2.fillPoly(mask, [pts], (255, 255, 255))         # 填充多边形
+
+    contours, _ = cv2.findContours(cv2.cvtColor(mask2, cv2.COLOR_BGR2GRAY), cv2.RETR_TREE,
+                                   cv2.CHAIN_APPROX_NONE)
+    if not contours:
+        warn("选线区域无效，请重新圈选。")
+        return
+
+    print("ROIarea:", cv2.contourArea(contours[0]))
     ROI = cv2.bitwise_and(mask2, img)
     cv2.imwrite('./Palmprint/ROI.png', ROI)
     cv2.imshow('ROI', ROI)
+    roi_ready = True
 
 
 def shouxiang():
@@ -289,22 +303,47 @@ def shouxiang():
         text3.configure(state='disabled')
 
 
-def shengmingxian():
-    global img
+def pick_line_roi():
+    """显示掌纹图供鼠标选线，返回选线区域内的轮廓列表；失败返回 None。
+
+    与原始实现保持一致：Figure.png -> 鼠标圈选 -> ROI.png -> 膨胀 -> 二值化 -> 找轮廓。
+    """
+    global img, roi_ready
     img = cv2.imread('./Palmprint/Figure.png')
+    if img is None:
+        warn("还没有预处理结果。请先点击「预处理展示」生成掌纹图。")
+        return None
+
+    roi_ready = False
     cv2.namedWindow('src')
     cv2.setMouseCallback('src', on_mouse)
     cv2.imshow('src', img)
     cv2.waitKey(0)
 
+    if not roi_ready:
+        warn("还没有圈选选线区域。请在掌纹图上沿目标线点击若干点，然后双击闭合。")
+        return None
+
     img0 = cv2.imread('./Palmprint/ROI.png')
-    img1 = img0.copy()
+    if img0 is None:
+        warn("ROI 图像读取失败，请重新圈选。")
+        return None
 
     kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
-    img1 = cv2.dilate(img1, kernel, iterations=1)
-    ret, thresh = cv2.threshold(cv2.cvtColor(img1, cv2.COLOR_BGR2GRAY), 127, 255, 0)  # 二值化
-    contours, hierarchy = cv2.findContours(thresh, cv2.RETR_TREE, cv2.CHAIN_APPROX_NONE)  # 得到轮廓信息
-    print(len(contours))
+    img1 = cv2.dilate(img0, kernel, iterations=1)
+    _, thresh = cv2.threshold(cv2.cvtColor(img1, cv2.COLOR_BGR2GRAY), 127, 255, 0)  # 二值化
+    contours, _ = cv2.findContours(thresh, cv2.RETR_TREE, cv2.CHAIN_APPROX_NONE)   # 轮廓信息
+    if not contours:
+        warn("选线区域内没有可用轮廓，请重新圈选。")
+        return None
+    return contours
+
+
+def shengmingxian():
+    contours = pick_line_roi()
+    if contours is None:
+        return
+
     if (int(len(contours)) > 5):  # 1
         text3.delete('1.0', tk.END)
         text3.insert('insert', '生命线出现断裂情况，对于这种情况，')
@@ -312,14 +351,9 @@ def shengmingxian():
         text3.insert('insert', '同时，这也意味着，断裂开来的部分说明了某个时期可能会出现一些疾病。' + '\n')
     else:
         text3.delete('1.0', tk.END)
-    areas = []
-    coordinate = []
     total = 0
     for i in range(len(contours)):
-        area = cv2.contourArea(contours[i])
-        areas.append(area)
-        total = total + area
-    print(total)
+        total = total + cv2.contourArea(contours[i])
     if (total > 300):
         text3.insert('insert', '生命线相对较长，意味着生命能力旺盛，')
         text3.insert('insert', '意志坚定，做事情充满活力。也意味着健康长寿。' + '\n')
@@ -331,29 +365,18 @@ def shengmingxian():
 
 def calc(contour):
     M = cv2.moments(contour)
+    if M['m00'] == 0:  # 退化轮廓，避免除零
+        return 0, 0
     cx = int(M['m10'] / M['m00'])
     cy = int(M['m01'] / M['m00'])
     return cx, cy
 
 
 def zhihuixian():
-    # img0 = cv2.imread('Figure.png')
-    # img = img0.copy()
+    contours = pick_line_roi()
+    if contours is None:
+        return
 
-    global img
-    img = cv2.imread('./Palmprint/Figure.png')
-    cv2.namedWindow('src')
-    cv2.setMouseCallback('src', on_mouse)
-    cv2.imshow('src', img)
-    cv2.waitKey(0)
-
-    img0 = cv2.imread('./Palmprint/ROI.png')
-    img1 = img0.copy()
-    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
-    img1 = cv2.dilate(img1, kernel, iterations=1)
-    ret, thresh = cv2.threshold(cv2.cvtColor(img1, cv2.COLOR_BGR2GRAY), 127, 255, 0)  # 二值化
-    contours, hierarchy = cv2.findContours(thresh, cv2.RETR_TREE, cv2.CHAIN_APPROX_NONE)  # 得到轮廓信息
-    print(len(contours))
     if (int(len(contours)) > 5):  # 4
         text3.delete('1.0', tk.END)
         text3.insert('insert', '智慧线断断续续，表明这个人是个拖延、迟钝的人，很难做出决定。')
@@ -362,15 +385,14 @@ def zhihuixian():
     else:
         text3.delete('1.0', tk.END)
     areas = []
-    coordinate = []
+    cy_list = []
     total = 0
     for i in range(len(contours)):
         area = cv2.contourArea(contours[i])
         cx, cy = calc(contours[i])
-        coordinate.append([cy])
+        cy_list.append(cy)
         areas.append(area)
         total = total + area
-    print(total)
     if (total > 1100 and total <= 1300):
         text3.insert('insert', '智慧线相对较长，意味着这个人头脑控制着他的感情，不会意气用事。' + '\n')
     elif (total > 1300):
@@ -379,16 +401,15 @@ def zhihuixian():
     else:
         text3.insert('insert', '智慧线相对较短，可能说明这个人相对思维比较简单，单纯不复杂。')
         text3.insert('insert', '也说明这个人有着实用主义的倾向。' + '\n')
-    areas_np = np.array(areas)
-    max_idx = np.argmax(areas_np)
-    print(coordinate[max_idx])
-    kk = coordinate[max_idx]
-    if (kk > [100] and kk < [140]):
+    max_idx = int(np.argmax(np.array(areas)))
+    kk = cy_list[max_idx]  # 最大面积轮廓的质心纵坐标
+    print("centroid y:", kk)
+    if (100 < kk < 140):
         text3.insert('insert', '这个人有很生动的想象力，但是又被他性格中的一面所磨合。' + '\n')
-    elif (kk > [140] and kk < [180]):
+    elif (140 < kk < 180):
         text3.insert('insert', '想象力时时都会像脱缰的野马，但是它通常')
         text3.insert('insert', '都能被用在好的方面，比如写作和绘画' + '\n')
-    elif (kk < [100]):
+    elif (kk < 100):
         text3.insert('insert', '这个人非常平衡和谐，能够从正反两方面看待事物' + '\n')
     else:
         text3.insert('insert', '标志着财务上的成功' + '\n')
@@ -413,21 +434,10 @@ def jianjie():
 
 
 def ganqingxian():
-    global img
-    img = cv2.imread('./Palmprint/Figure.png')
-    cv2.namedWindow('src')
-    cv2.setMouseCallback('src', on_mouse)
-    cv2.imshow('src', img)
-    cv2.waitKey(0)
+    contours = pick_line_roi()
+    if contours is None:
+        return
 
-    img0 = cv2.imread('./Palmprint/ROI.png')
-    img1 = img0.copy()
-
-    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
-    img1 = cv2.dilate(img1, kernel, iterations=1)
-    ret, thresh = cv2.threshold(cv2.cvtColor(img1, cv2.COLOR_BGR2GRAY), 127, 255, 0)
-    contours, hierarchy = cv2.findContours(thresh, cv2.RETR_TREE, cv2.CHAIN_APPROX_NONE)
-    print(len(contours))
     if (int(len(contours)) > 5):  # 3
         text3.delete('1.0', tk.END)
         text3.insert('insert', '感情线断断续续，表明在爱情方面的失意，也告诉我们一个小心谨慎的天性。 ')
@@ -435,20 +445,14 @@ def ganqingxian():
         text3.insert('insert', '无法自由去爱。' + '\n')
     else:
         text3.delete('1.0', tk.END)
-    areas = []
-    coordinate = []
     total = 0
     cx0 = 0
     for i in range(len(contours)):
         area = cv2.contourArea(contours[i])
         cx, cy = calc(contours[i])
-        coordinate.append([cx, cy])
-        areas.append(area)
         total = total + area
         cx0 = cx0 + cx
-        print(cx)
-    print(total)
-    print(cx0)
+    print("total area:", total, "sum cx:", cx0)
     if (cx0 > 225 and cx0 < 275):
         text3.insert('insert', '这类人在一段关系中表现的会更显示一些，而且要求也较少。')
         text3.insert('insert', '这个人在与配偶的交往之中比较内向，他们能够关心他人，')

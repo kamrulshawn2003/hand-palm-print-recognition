@@ -29,7 +29,6 @@ run/Palmprint/*
 !run/Palmprint/.gitkeep
 
 # ---- Scratch ----
-docs/_peek.png
 *.log
 
 # ---- Course files that belong to a different assignment ----
